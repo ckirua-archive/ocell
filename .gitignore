@@ -1,0 +1,71 @@
+# Build directories
+build/
+build-*/
+out/
+cmake-build-*/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+Testing/
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps/
+*.cmake.user
+
+# Ninja / other generators
+.ninja_deps
+.ninja_log
+build.ninja
+rules.ninja
+
+# Compiled objects / libs
+*.o
+*.obj
+*.lo
+*.slo
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.dll.a
+*.exp
+*.pdb
+*.ilk
+*.idb
+
+# Precompiled headers
+*.gch
+*.pch
+
+# Linker / debug
+*.dSYM/
+*.su
+*.idb
+*.pdb
+
+# Coverage / profiling
+*.gcno
+*.gcda
+*.gcov
+*.profdata
+*.profraw
+
+# IDE / editors
+.cache/
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
