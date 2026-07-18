@@ -1,9 +1,15 @@
-// Vendored from ctimer (MIT). Upstream: https://github.com/ckirua/ctimer/blob/main/include/timer.h
-// Original implementation credit: https://x.com/frothybeverage/status/1831687630318133699
-//
-// ocell: TSC path on x86/x64 (MSVC, GCC, Clang). Other targets (and
-// -DOCELL_FORCE_PORTABLE_TIMER=1) use a monotonic chrono-based NanoTime() without
-// a calibration thread.
+/// @file timer.h
+/// Internal high-resolution timer (not the preferred application include).
+///
+/// Vendored from ctimer (MIT). Upstream: https://github.com/ckirua/ctimer/blob/main/include/timer.h
+/// Original implementation credit: https://x.com/frothybeverage/status/1831687630318133699
+///
+/// TSC path on x86/x64 (MSVC, GCC, Clang). Other targets (and
+/// `-DOCELL_FORCE_PORTABLE_TIMER=1`) use a monotonic chrono-based `NanoTime()` without
+/// a calibration thread.
+///
+/// Application code should call `ocell::nano_time()` via `ocell.hpp` so this
+/// header’s `inline Timer` lives in a single translation unit (`src/ocell.cpp`).
 
 #ifndef TIMER_H
 #define TIMER_H
@@ -35,13 +41,16 @@ using namespace std;
 
 constexpr size_t cache_alignment = 64;
 
+/// TSC-calibrated nanosecond clock with a background calibration thread.
 class Timer {
+    /// Active calibration snapshot: wall offset, TSC offset, and ns-per-cycle scale.
     struct alignas(cache_alignment) time_param_set {
         uint64_t offset_time, offset_cycles;
         double ns_per_clock;
         uint64_t version;
     };
 
+    /// Paired TSC sample and wall-clock nanoseconds from one calibration probe.
     struct alignas(cache_alignment) measurement {
         uint64_t cycles;
         uint64_t time;
@@ -50,6 +59,7 @@ class Timer {
     // Note: shm_shm appears to be a shared memory class - simplified here
     // shm_shm("custom_clock", 4 * cache_alignment, false);
 
+    /// Double-buffered params plus last measurement; shared with the calibration thread.
     struct _data {
         time_param_set params[2];
         alignas(cache_alignment) uint64_t param_index;
@@ -61,12 +71,13 @@ class Timer {
     thread tj;
     atomic<bool> alive = true;
 
-    // Helper function to get nanosecond time
+    /// Wall-clock nanoseconds via `high_resolution_clock` (calibration reference).
     static uint64_t _NanoTime() {
         auto now = chrono::high_resolution_clock::now();
         return chrono::duration_cast<chrono::nanoseconds>(now.time_since_epoch()).count();
     }
 
+    /// Best-of-`n` paired `__rdtsc` / wall sample with the smallest TSC gap.
     measurement get_measurement(int n = 100) {
         uint64_t min_offset = 10000000000ULL, cprev = __rdtsc();
         uint64_t c1 = 0, c2 = 0, T = 0;
@@ -85,6 +96,8 @@ class Timer {
         return {c1 + (c2 - c1) / 2UL, T};
     }
 
+    /// Sleep, then rewrite the inactive parameter set and flip `param_index`.
+    /// @return false if another updater holds `params_being_updated`.
     bool update_params(uint64_t sleep_interval_ms = 200, double delta_factor = 0.5) {
         this_thread::sleep_for(chrono::milliseconds(sleep_interval_ms));
         atomic_ref<bool> pbu(data->params_being_updated);
@@ -118,6 +131,9 @@ class Timer {
     }
 
 public:
+    /// Convert TSC @p cycles to nanoseconds using the active calibration params.
+    /// @param cycles TSC reading (defaults to `__rdtsc()`).
+    /// @return Strictly increasing nanoseconds for this thread.
     inline uint64_t NanoTime(uint64_t cycles = __rdtsc()) {
         thread_local uint64_t prev_time = 0;
         uint64_t index = atomic_ref<uint64_t>(data->param_index).load(memory_order_acquire);
@@ -127,6 +143,7 @@ public:
         return prev_time;
     }
 
+    /// Seed dual param sets and start the background calibration thread.
     Timer() {
         // Allocate data (simplified - originally from shared memory)
         data = new _data();
@@ -156,6 +173,7 @@ public:
         });
     }
 
+    /// Stop calibration, join the worker, and free `_data`.
     ~Timer() {
         alive.store(false, memory_order_relaxed);
         if (tj.joinable())
@@ -164,8 +182,11 @@ public:
     }
 };
 
+/// Process-wide timer instance (one per TU that includes this header — keep it in libocell).
 inline Timer _timer;
 
+/// @brief Nanoseconds from the process-wide TSC `Timer`.
+/// @return Same as `_timer.NanoTime()`.
 inline uint64_t NanoTime() {
     return _timer.NanoTime();
 }
@@ -174,8 +195,10 @@ inline uint64_t NanoTime() {
 
 #include <chrono>
 
+/// Portable nanosecond clock based on `std::chrono::high_resolution_clock` (no worker thread).
 class Timer {
 public:
+    /// Current wall-ish nanoseconds from `high_resolution_clock`.
     static uint64_t wall_ns() {
         const auto now = std::chrono::high_resolution_clock::now();
         return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -183,6 +206,8 @@ public:
                                            .count());
     }
 
+    /// Monotonic nanoseconds for this thread (bumps by 1 if the clock stalls).
+    /// @param ignored Unused; kept for API parity with the TSC overload.
     uint64_t NanoTime(uint64_t = 0) {
         thread_local uint64_t prev_time = 0;
         uint64_t t = wall_ns();
@@ -197,8 +222,11 @@ public:
     ~Timer() = default;
 };
 
+/// Process-wide portable timer instance.
 inline Timer _timer;
 
+/// @brief Nanoseconds from the process-wide portable `Timer`.
+/// @return Same as `_timer.NanoTime()`.
 inline uint64_t NanoTime() {
     return _timer.NanoTime();
 }
