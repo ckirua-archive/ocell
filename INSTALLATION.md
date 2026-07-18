@@ -2,6 +2,8 @@
 
 ocell is built with **CMake** and installs a **shared library** (`libocell`), **headers** under `include/ocell/`, and a **CMake export** (`ocellTargets.cmake`). You need a **C++26-capable** toolchain (for example **GCC 14+**, **Clang 17+**, or a recent **MSVC** with `/std:c++26` or `/std:c++latest`).
 
+For what the library does and how the timer works, see the [README](README.md) and [architecture overview](docs/architecture.md).
+
 ## 1. Configure and build
 
 From the repository root:
