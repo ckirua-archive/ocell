@@ -1,10 +1,16 @@
 # ocell
 
-C/C++ development kit for **high-resolution nanosecond timestamps**.
+C/C++ foundation kit:
 
-Call `ocell::nano_time()` to get a monotonic nanosecond clock. On x86/x64 it uses a TSC-calibrated timer (background calibration thread). Elsewhere — or when built with `OCELL_FORCE_PORTABLE_TIMER=ON` — it falls back to `std::chrono::high_resolution_clock` with no background thread.
+- **`time`** — high-resolution monotonic clock (`ocell::time::mono_ns()`)
+- **`exec`** (opt-in) — lock-free work contracts + signal-tree / linear schedulers
 
-Requires a **C++26** toolchain (GCC 14+, Clang 17+, or recent MSVC with `/std:c++26` / `/std:c++latest`).
+On x86/x64 the clock uses a TSC-calibrated timer (background calibration thread).
+Elsewhere — or when built with `OCELL_TIME_FORCE_PORTABLE=ON` — it falls back
+to `std::chrono::high_resolution_clock` with no background thread.
+
+Requires a **C++26** toolchain (GCC 14+, Clang 17+, or recent MSVC with
+`/std:c++26` / `/std:c++latest`).
 
 ## Quick start
 
@@ -14,37 +20,67 @@ cmake --build build -j
 ```
 
 ```cpp
-#include <ocell/ocell.hpp>
+#include <ocell/time/mono.hpp>
 #include <cstdio>
 
 int main() {
-    const uint64_t t0 = ocell::nano_time();
+    const std::uint64_t t0 = ocell::time::mono_ns();
     // ... work ...
-    const uint64_t t1 = ocell::nano_time();
+    const std::uint64_t t1 = ocell::time::mono_ns();
     std::printf("elapsed_ns=%llu\n",
                 static_cast<unsigned long long>(t1 - t0));
 }
 ```
 
-Link against the shared library (`ocell` / `ocell::ocell`). Prefer `#include <ocell/ocell.hpp>` in application code — do **not** include `ocell/timer.h` yourself, or each translation unit can get its own timer singleton.
+Link against `ocell::time` or the curated default `ocell::ocell` (same library
+today). Prefer `#include <ocell/time/mono.hpp>` — do **not** include
+`ocell/time/detail/tsc_timer.hpp` (or the legacy `ocell/timer.h` shim), or each
+translation unit can get its own timer singleton.
+
+Compatibility: `#include <ocell/ocell.hpp>` and `ocell::nano_time()` still work
+and forward to `mono_ns()`.
+
+### Work contracts (`exec`)
+
+Header-only; link `ocell::exec` (not part of the default `ocell::ocell` set):
+
+```cpp
+#include <ocell/exec/exec.hpp>
+// ocell::exec::work_contract, signal_tree, schedule_slot, execute_next_contract, …
+```
+
+```bash
+cmake -S . -B build -DOCELL_BUILD_TESTS=ON -DOCELL_BUILD_EXAMPLES=ON
+cmake --build build -j
+./build/ocell_exec_test_scheduler
+./build/ocell_exec_example_basic
+```
 
 ## Docs
 
 | Doc | Contents |
 |-----|----------|
-| [INSTALLATION.md](INSTALLATION.md) | Build, install, consumer CMake, `LD_LIBRARY_PATH`, `OCELL_FORCE_PORTABLE_TIMER` |
-| [docs/architecture.md](docs/architecture.md) | Call flow, TSC vs portable paths, calibration thread |
+| [INSTALLATION.md](INSTALLATION.md) | Build, install, consumer CMake, `LD_LIBRARY_PATH`, portable-timer options |
+| [docs/DESIGN.md](docs/DESIGN.md) | Foundation north star: layout, DAG, components, growth order |
+| [docs/ABI.md](docs/ABI.md) | Public vs `detail/`, header vs `.cpp`, singleton / export policy |
+| [docs/architecture.md](docs/architecture.md) | Timer call flow, TSC vs portable paths, calibration thread |
+| [docs/third_party/cppcon-work-contracts.md](docs/third_party/cppcon-work-contracts.md) | Provenance of `ocell::exec` |
 
 ## Platforms
 
 | Condition | Behavior |
 |-----------|----------|
 | x86 / x64, default build | TSC + continuous calibration |
-| Non-x86, or `OCELL_FORCE_PORTABLE_TIMER=ON` | Chrono-based `NanoTime()`, no calibration thread |
+| Non-x86, or `OCELL_TIME_FORCE_PORTABLE=ON` | Chrono-based path, no calibration thread |
+
+`OCELL_FORCE_PORTABLE_TIMER` remains accepted as a deprecated alias of
+`OCELL_TIME_FORCE_PORTABLE`.
 
 ## Credits
 
 TSC timer adapted from [ctimer](https://github.com/ckirua/ctimer) (MIT), based on [this implementation](https://x.com/frothybeverage/status/1831687630318133699).
+
+`exec` adapted from [cppcon-work-contracts](https://github.com/ckirua-archive/cppcon-work-contracts) (BSD-3-Clause), structures from CppCon — “The C++ Execution Model” (Mike Maniscalco).
 
 ## License
 
