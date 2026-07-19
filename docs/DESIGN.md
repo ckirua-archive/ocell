@@ -45,13 +45,11 @@ ocell/
 │   │   └── scheduler.hpp
 │   ├── mem/                      # later
 │   ├── sync/                     # concurrent queues (header-only)
-│   │   ├── sync.hpp              # umbrella
-│   │   ├── queue_status.hpp      # P0260 statuses (bounded_queue)
-│   │   ├── bounded_queue.hpp     # P0260-style MPMC + close
-│   │   ├── spmc_byte_queue.hpp   # Gross-style SPMC broadcast bytes + spmc_errc
-│   │   ├── spsc_ring.hpp         # typed SPSC ring (thread pairs)
-│   │   ├── spmc_shm.hpp          # shm prologue + spmc_byte_queue block
-│   │   └── detail/               # cache_line, bits (internal)
+│   │   ├── sync.hpp              # public export (includes families)
+│   │   ├── mpmc.hpp              # bounded_queue + queue_status
+│   │   ├── spmc.hpp              # spmc_byte_queue + errc + shm layout
+│   │   ├── spsc.hpp              # spsc_ring
+│   │   └── detail/               # cache_line, bits, storage_slot (internal)
 │   ├── container/                # later
 │   ├── os/                       # later
 │   ├── thread/                   # later

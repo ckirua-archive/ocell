@@ -1,4 +1,4 @@
-#include <ocell/sync/spmc_byte_queue.hpp>
+#include <ocell/sync/spmc.hpp>
 #include <ocell/time/mono.hpp>
 
 #include <cstdio>

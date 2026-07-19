@@ -1,6 +1,8 @@
 // Correctness tests for ocell::sync::spsc_ring
 
-#include <ocell/sync/spsc_ring.hpp>
+#include "expect.hpp"
+
+#include <ocell/sync/spsc.hpp>
 
 #include <atomic>
 #include <cstdio>
@@ -10,15 +12,7 @@
 namespace {
 
 using ocell::sync::spsc_ring;
-
-int g_failures = 0;
-
-void expect(bool cond, const char* msg) {
-  if (!cond) {
-    std::fprintf(stderr, "FAIL: %s\n", msg);
-    ++g_failures;
-  }
-}
+using ocell::sync::test::expect;
 
 void test_basic_fifo() {
   spsc_ring<int, 8> q;
@@ -101,8 +95,8 @@ int main() {
   test_wrap();
   test_threaded_spsc();
 
-  if (g_failures != 0) {
-    std::fprintf(stderr, "%d failure(s)\n", g_failures);
+  if (ocell::sync::test::failures() != 0) {
+    std::fprintf(stderr, "%d failure(s)\n", ocell::sync::test::failures());
     return 1;
   }
   std::puts("ocell_sync_test_spsc_ring: ok");

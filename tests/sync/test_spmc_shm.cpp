@@ -1,6 +1,8 @@
 // Correctness tests for ocell::sync::spmc_shm_block / prologue
 
-#include <ocell/sync/spmc_shm.hpp>
+#include "expect.hpp"
+
+#include <ocell/sync/spmc.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -11,15 +13,7 @@ namespace {
 using ocell::sync::spmc_errc;
 using ocell::sync::spmc_shm_block;
 using ocell::sync::spmc_shm_prologue;
-
-int g_failures = 0;
-
-void expect(bool cond, const char* msg) {
-  if (!cond) {
-    std::fprintf(stderr, "FAIL: %s\n", msg);
-    ++g_failures;
-  }
-}
+using ocell::sync::test::expect;
 
 void test_prologue_valid_by_default() {
   spmc_shm_prologue p;
@@ -54,8 +48,8 @@ int main() {
   test_prologue_valid_by_default();
   test_block_roundtrip();
 
-  if (g_failures != 0) {
-    std::fprintf(stderr, "%d failure(s)\n", g_failures);
+  if (ocell::sync::test::failures() != 0) {
+    std::fprintf(stderr, "%d failure(s)\n", ocell::sync::test::failures());
     return 1;
   }
   std::puts("ocell_sync_test_spmc_shm: ok");

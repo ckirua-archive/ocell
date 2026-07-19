@@ -62,7 +62,7 @@ cmake --build build -j
 Header-only; link `ocell::sync` (opt-in, not in the default `ocell::ocell` set):
 
 ```cpp
-#include <ocell/sync/sync.hpp>
+#include <ocell/sync/sync.hpp>   // or mpmc.hpp / spmc.hpp / spsc.hpp
 // ocell::sync::bounded_queue<T>, ocell::sync::queue_status
 // ocell::sync::spmc_byte_queue<Capacity>, ocell::sync::spmc_errc
 // ocell::sync::spsc_ring<T, Capacity>, ocell::sync::spmc_shm_block<Capacity>
@@ -88,6 +88,7 @@ cmake --build build -j
 | [INSTALLATION.md](INSTALLATION.md) | Build, install, consumer CMake, `LD_LIBRARY_PATH`, portable-timer options |
 | [docs/DESIGN.md](docs/DESIGN.md) | Foundation north star: layout, DAG, components, growth order |
 | [docs/ABI.md](docs/ABI.md) | Public vs `detail/`, header vs `.cpp`, singleton / export policy |
+| [docs/execution.md](docs/execution.md) | When (not) to use C++26 `std::execution` with ocell |
 | [docs/architecture.md](docs/architecture.md) | Timer call flow, TSC vs portable paths, calibration thread |
 | [docs/third_party/cppcon-work-contracts.md](docs/third_party/cppcon-work-contracts.md) | Provenance of `ocell::exec` |
 | [docs/third_party/cppcon-concurrent-queues.md](docs/third_party/cppcon-concurrent-queues.md) | Provenance of `bounded_queue` (P0260 / CppCon 2025) |

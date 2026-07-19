@@ -1,3 +1,5 @@
+#include "expect.hpp"
+
 #include <ocell/sync/sync.hpp>
 
 #include <atomic>
@@ -12,15 +14,7 @@ namespace {
 
 using ocell::sync::bounded_queue;
 using ocell::sync::queue_status;
-
-int g_failures = 0;
-
-void expect(bool cond, const char* msg) {
-  if (!cond) {
-    std::fprintf(stderr, "FAIL: %s\n", msg);
-    ++g_failures;
-  }
-}
+using ocell::sync::test::expect;
 
 void test_basic_fifo() {
   bounded_queue<int> q{4};
@@ -146,8 +140,8 @@ int main() {
   test_mpmc_sum();
   test_move_only();
 
-  if (g_failures != 0) {
-    std::fprintf(stderr, "%d failure(s)\n", g_failures);
+  if (ocell::sync::test::failures() != 0) {
+    std::fprintf(stderr, "%d failure(s)\n", ocell::sync::test::failures());
     return 1;
   }
   std::puts("ocell_sync_test_bounded_queue: ok");

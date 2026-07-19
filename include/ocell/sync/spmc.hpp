@@ -1,28 +1,17 @@
 #pragma once
 
-/// @file spmc_byte_queue.hpp
-/// Single-producer, multi-consumer **broadcast** byte queue (fan-out).
+/// @file spmc.hpp
+/// Single-producer / multi-consumer byte broadcast (fan-out) + shm layout.
 ///
-/// Inspired by the dual-counter shared-memory queue in
-/// David Gross, CppCon 2024 — “When Nanoseconds Matter”
+/// Prefer `#include <ocell/sync/sync.hpp>` for the whole sync domain, or this
+/// leaf for SPMC only.
+///
+/// Contents: `spmc_errc`, `spmc_byte_queue<N>`, `spmc_shm_prologue`,
+/// `spmc_shm_block<N>`.
+/// Verb style: `try_write` / `try_read` (bytes). Distinct from typed MPMC/SPSC.
+///
+/// Inspired by David Gross, CppCon 2024 — “When Nanoseconds Matter”
 /// (https://www.youtube.com/watch?v=sX2nF1fW7kI).
-///
-/// Layout / protocol:
-/// - `reserved`  — producer claim frontier (bytes reserved for in-flight writes)
-/// - `committed` — producer publish frontier (bytes safe to read)
-/// - Both atomics live on separate cache lines; **only the producer stores them**
-/// - Each consumer keeps a private cursor; slow consumers may be lapped (`overrun`)
-/// - Messages: host-endian `uint32_t` size + payload, padded to 8 bytes
-///
-/// Endian / process assumptions: the size prefix is native `memcpy` of
-/// `uint32_t` (host endian). Safe for same-endian single-process use, or
-/// same-endian shared-memory peers on one box. Not a portable wire format.
-///
-/// Verb style: `try_write` / `try_read` (byte fan-out). Distinct from
-/// `bounded_queue`'s typed `try_push` / `try_pop` (P0260 work handoff).
-///
-/// Hot API tip from the talk: prefer writing **into** the ring (claim/publish)
-/// over serialize-to-temp-buffer-then-copy when building large messages.
 
 #include <ocell/sync/detail/bits.hpp>
 #include <ocell/sync/detail/cache_line.hpp>
@@ -36,21 +25,34 @@
 
 namespace ocell::sync {
 
-[[nodiscard]] inline constexpr std::uint64_t message_stride(std::uint32_t payload_size) noexcept {
-  return detail::align_up_8(sizeof(std::uint32_t) + static_cast<std::uint64_t>(payload_size));
-}
-
 /// Outcomes for `spmc_byte_queue` byte operations.
-/// Distinct from P0260 `queue_status` (`empty`/`full` mean different things).
+/// Distinct from P0260 `queue_status` — do not treat these as synonyms.
+/// `too_large` means the message stride exceeds ring capacity (never waits
+/// on consumers); it is not P0260-style backpressure `full`.
 enum class spmc_errc : int {
   ok = 0,
   empty = 1,
   overrun = 2,
   truncated = 3,
-  full = 4,
+  too_large = 4,
   invalid = 5,
 };
 
+/// Single-producer, multi-consumer **broadcast** byte queue.
+///
+/// Layout / protocol:
+/// - `reserved`  — producer claim frontier (bytes reserved for in-flight writes)
+/// - `committed` — producer publish frontier (bytes safe to read)
+/// - Both atomics live on separate cache lines; **only the producer stores them**
+/// - Each consumer keeps a private cursor; slow consumers may be lapped (`overrun`)
+/// - Messages: host-endian `uint32_t` size + payload, padded to 8 bytes
+///
+/// Endian / process assumptions: the size prefix is native `memcpy` of
+/// `uint32_t` (host endian). Safe for same-endian single-process use, or
+/// same-endian shared-memory peers on one box. Not a portable wire format.
+///
+/// Hot API tip: prefer writing **into** the ring (claim/publish) over
+/// serialize-to-temp-buffer-then-copy when building large messages.
 template <std::size_t Capacity>
   requires(detail::is_pow2(Capacity) && Capacity >= 64)
 class alignas(detail::k_cache_line) spmc_byte_queue {
@@ -58,10 +60,18 @@ public:
   static constexpr std::size_t capacity = Capacity;
   static constexpr std::size_t mask = Capacity - 1;
 
+  /// Host-endian size prefix + payload, rounded up to 8 bytes.
+  [[nodiscard]] static constexpr std::uint64_t message_stride(
+      std::uint32_t payload_size) noexcept {
+    return detail::align_up_8(sizeof(std::uint32_t) + static_cast<std::uint64_t>(payload_size));
+  }
+
   spmc_byte_queue() noexcept = default;
 
   spmc_byte_queue(const spmc_byte_queue&) = delete;
   spmc_byte_queue& operator=(const spmc_byte_queue&) = delete;
+  spmc_byte_queue(spmc_byte_queue&&) = delete;
+  spmc_byte_queue& operator=(spmc_byte_queue&&) = delete;
 
   [[nodiscard]] std::uint64_t committed() const noexcept {
     return committed_.load(std::memory_order_acquire);
@@ -92,7 +102,7 @@ public:
     const auto plen = static_cast<std::uint32_t>(payload.size());
     const std::uint64_t stride = message_stride(plen);
     if (stride > Capacity) {
-      return spmc_errc::full;
+      return spmc_errc::too_large;
     }
 
     const std::uint64_t pos = claim(stride);
@@ -168,7 +178,7 @@ public:
         q_->copy_from_ring(cursor_, std::span<std::byte>(hdr, sizeof(hdr)));
         std::memcpy(&plen, hdr, sizeof(plen));
       }
-      const std::uint64_t stride = message_stride(plen);
+      const std::uint64_t stride = spmc_byte_queue::message_stride(plen);
       if (stride > Capacity || cursor_ + stride > cached_committed_) {
         cached_committed_ = q_->committed_.load(std::memory_order_acquire);
         if (cached_committed_ - cursor_ > Capacity) {
@@ -237,6 +247,27 @@ private:
   std::uint64_t reserved_end_{0};
 
   alignas(detail::k_cache_line) std::byte storage_[Capacity]{};
+};
+
+/// Fixed header before an `spmc_byte_queue` in shared memory.
+/// Layout-only — does not perform `mmap` / `shm_open`; callers own mapping.
+struct spmc_shm_prologue {
+  static constexpr std::uint32_t k_magic = 0x4f43534du;  // 'OCSM'
+  static constexpr std::uint32_t k_version = 1;
+
+  std::uint32_t magic = k_magic;
+  std::uint32_t version = k_version;
+
+  [[nodiscard]] constexpr bool valid() const noexcept {
+    return magic == k_magic && version == k_version;
+  }
+};
+
+/// Contiguous shm-friendly layout: prologue then broadcast byte queue.
+template <std::size_t Capacity>
+struct alignas(detail::k_cache_line) spmc_shm_block {
+  spmc_shm_prologue prologue{};
+  spmc_byte_queue<Capacity> queue{};
 };
 
 }  // namespace ocell::sync

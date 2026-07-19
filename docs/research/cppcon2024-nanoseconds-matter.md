@@ -60,7 +60,7 @@ needs continuous audits/alerts, not only dashboards.
 | Bulk reserve + 8-byte padded messages | Done |
 | Claim / write / commit (zero-copy-ish API) | Done |
 | Multi-reader fan-out + overrun detection | Done |
-| POSIX shared-memory mapping wrapper | Partial — `spmc_shm_block` prologue/layout; mmap caller-owned |
+| POSIX shared-memory mapping wrapper | Layout-only — `spmc_shm_block` prologue + queue; no mmap/`shm_open` |
 | Typed SPSC ring (`spsc_ring`) | Done |
 | Order-book container | Not in core (domain); principles documented |
 | Kernel bypass / Solarflare / ef_vi | Out of scope for ocell |
@@ -83,6 +83,6 @@ that product surface).
 ### Suggested next steps
 
 1. ~~Thin `shm_spmc_byte_queue` helper (mmap + header magic/version as in the talk).~~
-   Layout helper: `spmc_shm_block` / `spmc_shm_prologue` (mmap still caller-owned).
+   Layout-only: `spmc_shm_block` / `spmc_shm_prologue` (callers own mapping).
 2. ~~Optional: SPSC typed ring~~ — `ocell::sync::spsc_ring`.
 3. Kernel bypass / Solarflare remain out of scope.

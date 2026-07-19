@@ -1,25 +1,16 @@
 #pragma once
 
-/// @file bounded_queue.hpp
-/// Fixed-capacity concurrent queue with blocking, non-blocking, and close.
+/// @file mpmc.hpp
+/// Multi-producer / multi-consumer work handoff (P0260-shaped).
 ///
-/// API shape follows WG21 [P0260](https://wg21.link/P0260) (`bounded_queue`,
-/// `conqueue_status`) as presented at CppCon 2025 — “Interesting Upcoming
-/// Low-Latency, Concurrency, and Parallelism Features”
-/// (https://www.youtube.com/watch?v=M1pqI1B9Zjs).
+/// Prefer `#include <ocell/sync/sync.hpp>` for the whole sync domain, or this
+/// leaf for MPMC only.
 ///
-/// Differences from the proposal (intentional for ocell today):
-/// - Lives in `ocell::sync`, not `std`.
-/// - No `async_push` / `async_pop` senders (no `std::execution` dependency yet).
-/// - `busy_async` is never returned.
-/// - Mutex + condition_variable implementation (matches the paper’s expected
-///   first concrete type; sequentially consistent for free).
-///
-/// Verb style: `try_push` / `try_pop` (typed work handoff). Distinct from
-/// `spmc_byte_queue`'s byte `try_write` / `try_read`.
+/// Contents: `queue_status`, `bounded_queue<T>`.
+/// Verb style: `try_push` / `try_pop` (typed). Distinct from SPMC byte fan-out.
 
 #include <ocell/sync/detail/cache_line.hpp>
-#include <ocell/sync/queue_status.hpp>
+#include <ocell/sync/detail/storage_slot.hpp>
 
 #include <condition_variable>
 #include <cstddef>
@@ -32,6 +23,29 @@
 
 namespace ocell::sync {
 
+/// Outcome of a non-blocking concurrent-queue operation.
+/// Mirrors `std::conqueue_status` from [P0260](https://wg21.link/P0260).
+enum class queue_status {
+  success = 0,
+  empty = 1,
+  full = 2,
+  closed = 3,
+  busy = 4,        ///< would wait on internal synchronization
+  busy_async = 5,  ///< reserved; async senders not provided yet
+};
+
+/// Fixed-capacity concurrent queue with blocking, non-blocking, and close.
+///
+/// API shape follows WG21 [P0260](https://wg21.link/P0260) as presented at
+/// CppCon 2025 — “Interesting Upcoming Low-Latency, Concurrency, and
+/// Parallelism Features” (https://www.youtube.com/watch?v=M1pqI1B9Zjs).
+///
+/// Differences from the proposal (intentional for ocell today):
+/// - Lives in `ocell::sync`, not `std`.
+/// - No `async_push` / `async_pop` senders (no `std::execution` dependency yet).
+/// - `busy_async` is never returned.
+/// - Mutex + condition_variable implementation (matches the paper’s expected
+///   first concrete type; sequentially consistent for free).
 template <class T>
 class bounded_queue {
 public:
@@ -102,7 +116,7 @@ public:
     if (size_ == 0) {
       return std::nullopt;  // closed + empty
     }
-    T value = std::move(*std::launder(reinterpret_cast<T*>(&storage_[head_].raw)));
+    T value = std::move(*detail::ptr(storage_[head_]));
     destroy_at(head_);
     head_ = next(head_);
     --size_;
@@ -145,7 +159,7 @@ public:
     if (size_ == 0) {
       return std::unexpected(closed_ ? queue_status::closed : queue_status::empty);
     }
-    T value = std::move(*std::launder(reinterpret_cast<T*>(&storage_[head_].raw)));
+    T value = std::move(*detail::ptr(storage_[head_]));
     destroy_at(head_);
     head_ = next(head_);
     --size_;
@@ -155,9 +169,7 @@ public:
   }
 
 private:
-  struct slot {
-    alignas(T) unsigned char raw[sizeof(T)];
-  };
+  using slot = detail::storage_slot<T>;
 
   [[nodiscard]] std::size_t next(std::size_t i) const noexcept {
     ++i;
@@ -166,25 +178,21 @@ private:
 
   template <class... Args>
   void construct_at(std::size_t i, Args&&... args) {
-    ::new (static_cast<void*>(&storage_[i].raw)) T(std::forward<Args>(args)...);
+    detail::construct(storage_[i], std::forward<Args>(args)...);
   }
 
-  void destroy_at(std::size_t i) noexcept {
-    std::destroy_at(std::launder(reinterpret_cast<T*>(&storage_[i].raw)));
-  }
-
-  // Stable pad for public layout (avoid std::hardware_destructive_interference_size ABI).
-  static constexpr std::size_t pad = detail::k_cache_line;
+  void destroy_at(std::size_t i) noexcept { detail::destroy(storage_[i]); }
 
   const std::size_t capacity_;
   slot* storage_ = nullptr;
 
   // Cache-line isolate mutex, CV pair, and index/state under contention.
-  alignas(pad) mutable std::mutex mtx_;
-  alignas(pad) std::condition_variable not_empty_;
-  alignas(pad) std::condition_variable not_full_;
+  // Fixed pad (not hardware_destructive_interference_size) for stable layout.
+  alignas(detail::k_cache_line) mutable std::mutex mtx_;
+  alignas(detail::k_cache_line) std::condition_variable not_empty_;
+  alignas(detail::k_cache_line) std::condition_variable not_full_;
 
-  alignas(pad) std::size_t head_ = 0;
+  alignas(detail::k_cache_line) std::size_t head_ = 0;
   std::size_t tail_ = 0;
   std::size_t size_ = 0;
   bool closed_ = false;
