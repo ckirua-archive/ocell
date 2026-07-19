@@ -12,10 +12,20 @@
 /// - `committed` — producer publish frontier (bytes safe to read)
 /// - Both atomics live on separate cache lines; **only the producer stores them**
 /// - Each consumer keeps a private cursor; slow consumers may be lapped (`overrun`)
-/// - Messages: `uint32_t` little-endian size + payload, padded to 8 bytes
+/// - Messages: host-endian `uint32_t` size + payload, padded to 8 bytes
+///
+/// Endian / process assumptions: the size prefix is native `memcpy` of
+/// `uint32_t` (host endian). Safe for same-endian single-process use, or
+/// same-endian shared-memory peers on one box. Not a portable wire format.
+///
+/// Verb style: `try_write` / `try_read` (byte fan-out). Distinct from
+/// `bounded_queue`'s typed `try_push` / `try_pop` (P0260 work handoff).
 ///
 /// Hot API tip from the talk: prefer writing **into** the ring (claim/publish)
 /// over serialize-to-temp-buffer-then-copy when building large messages.
+
+#include <ocell/sync/detail/bits.hpp>
+#include <ocell/sync/detail/cache_line.hpp>
 
 #include <atomic>
 #include <cassert>
@@ -26,21 +36,13 @@
 
 namespace ocell::sync {
 
-inline constexpr std::size_t k_cache_line = 64;
-
-[[nodiscard]] inline constexpr bool is_pow2(std::size_t n) noexcept {
-  return n != 0 && (n & (n - 1)) == 0;
-}
-
-[[nodiscard]] inline constexpr std::uint64_t align_up_8(std::uint64_t n) noexcept {
-  return (n + 7u) & ~std::uint64_t{7};
-}
-
 [[nodiscard]] inline constexpr std::uint64_t message_stride(std::uint32_t payload_size) noexcept {
-  return align_up_8(sizeof(std::uint32_t) + static_cast<std::uint64_t>(payload_size));
+  return detail::align_up_8(sizeof(std::uint32_t) + static_cast<std::uint64_t>(payload_size));
 }
 
-enum class queue_errc : int {
+/// Outcomes for `spmc_byte_queue` byte operations.
+/// Distinct from P0260 `queue_status` (`empty`/`full` mean different things).
+enum class spmc_errc : int {
   ok = 0,
   empty = 1,
   overrun = 2,
@@ -50,8 +52,8 @@ enum class queue_errc : int {
 };
 
 template <std::size_t Capacity>
-  requires(is_pow2(Capacity) && Capacity >= 64)
-class alignas(k_cache_line) spmc_byte_queue {
+  requires(detail::is_pow2(Capacity) && Capacity >= 64)
+class alignas(detail::k_cache_line) spmc_byte_queue {
 public:
   static constexpr std::size_t capacity = Capacity;
   static constexpr std::size_t mask = Capacity - 1;
@@ -71,7 +73,7 @@ public:
   /// Pre-advance `reserved` by at least @p bytes (8-aligned). Reduces atomic
   /// stores on the claim counter when sending many small messages (Gross bulk reserve).
   void bulk_reserve(std::uint64_t bytes) noexcept {
-    bytes = align_up_8(bytes);
+    bytes = detail::align_up_8(bytes);
     if (bytes == 0) {
       return;
     }
@@ -83,26 +85,30 @@ public:
   }
 
   /// Copy a message into the queue. Never waits on consumers.
-  [[nodiscard]] queue_errc try_write(std::span<const std::byte> payload) noexcept {
+  [[nodiscard]] spmc_errc try_write(std::span<const std::byte> payload) noexcept {
     if (payload.size() > 0xffff'fff0u) {
-      return queue_errc::invalid;
+      return spmc_errc::invalid;
     }
     const auto plen = static_cast<std::uint32_t>(payload.size());
     const std::uint64_t stride = message_stride(plen);
     if (stride > Capacity) {
-      return queue_errc::full;
+      return spmc_errc::full;
     }
 
     const std::uint64_t pos = claim(stride);
     write_message(pos, plen, payload);
     commit(pos + stride);
-    return queue_errc::ok;
+    return spmc_errc::ok;
   }
 
-  /// Claim @p stride bytes (must be 8-aligned, <= Capacity). Fill with `write_message`,
-  /// then `commit(pos + stride)`.
+  /// Advanced producer API (ordering contract):
+  /// 1. `pos = claim(stride)` — @p stride must be 8-aligned, >= 4, <= Capacity
+  /// 2. Fill `[pos, pos+stride)` via `write_message` (or equivalent ring writes)
+  /// 3. `commit(pos + stride)` — publish; must not commit past `prod_pos_`
+  /// Do not interleave another claim between write and commit for the same slot
+  /// unless you intentionally publish in order (commits must be monotonic).
   [[nodiscard]] std::uint64_t claim(std::uint64_t stride) noexcept {
-    assert(stride == align_up_8(stride));
+    assert(stride == detail::align_up_8(stride));
     assert(stride >= sizeof(std::uint32_t));
     assert(stride <= Capacity);
 
@@ -144,16 +150,16 @@ public:
 
     [[nodiscard]] std::uint64_t cursor() const noexcept { return cursor_; }
 
-    [[nodiscard]] queue_errc try_read(std::span<std::byte> out, std::uint32_t& out_size) noexcept {
+    [[nodiscard]] spmc_errc try_read(std::span<std::byte> out, std::uint32_t& out_size) noexcept {
       if (cursor_ >= cached_committed_) {
         cached_committed_ = q_->committed_.load(std::memory_order_acquire);
         if (cursor_ >= cached_committed_) {
-          return queue_errc::empty;
+          return spmc_errc::empty;
         }
       }
 
       if (cached_committed_ - cursor_ > Capacity) {
-        return queue_errc::overrun;
+        return spmc_errc::overrun;
       }
 
       std::uint32_t plen = 0;
@@ -166,16 +172,14 @@ public:
       if (stride > Capacity || cursor_ + stride > cached_committed_) {
         cached_committed_ = q_->committed_.load(std::memory_order_acquire);
         if (cached_committed_ - cursor_ > Capacity) {
-          return queue_errc::overrun;
+          return spmc_errc::overrun;
         }
-        return queue_errc::empty;
+        return spmc_errc::empty;
       }
-
-      (void)q_->reserved_.load(std::memory_order_acquire);
 
       if (out.size() < plen) {
         out_size = plen;
-        return queue_errc::truncated;
+        return spmc_errc::truncated;
       }
       if (plen != 0) {
         q_->copy_from_ring(cursor_ + sizeof(std::uint32_t),
@@ -184,12 +188,12 @@ public:
 
       const std::uint64_t committed2 = q_->committed_.load(std::memory_order_acquire);
       if (committed2 - cursor_ > Capacity) {
-        return queue_errc::overrun;
+        return spmc_errc::overrun;
       }
 
       out_size = plen;
       cursor_ += stride;
-      return queue_errc::ok;
+      return spmc_errc::ok;
     }
 
   private:
@@ -200,34 +204,39 @@ public:
 
   [[nodiscard]] reader make_reader() noexcept { return reader{*this}; }
 
+private:
   void copy_to_ring(std::uint64_t pos, std::span<const std::byte> src) noexcept {
     auto off = static_cast<std::size_t>(pos & mask);
     const std::size_t n = src.size();
-    const std::size_t first = n < (Capacity - off) ? n : (Capacity - off);
-    std::memcpy(storage_ + off, src.data(), first);
-    if (first < n) {
-      std::memcpy(storage_, src.data() + first, n - first);
+    if (off + n <= Capacity) {
+      std::memcpy(storage_ + off, src.data(), n);
+      return;
     }
+    const std::size_t first = Capacity - off;
+    std::memcpy(storage_ + off, src.data(), first);
+    std::memcpy(storage_, src.data() + first, n - first);
   }
 
   void copy_from_ring(std::uint64_t pos, std::span<std::byte> dst) const noexcept {
     auto off = static_cast<std::size_t>(pos & mask);
     const std::size_t n = dst.size();
-    const std::size_t first = n < (Capacity - off) ? n : (Capacity - off);
-    std::memcpy(dst.data(), storage_ + off, first);
-    if (first < n) {
-      std::memcpy(dst.data() + first, storage_, n - first);
+    if (off + n <= Capacity) {
+      std::memcpy(dst.data(), storage_ + off, n);
+      return;
     }
+    const std::size_t first = Capacity - off;
+    std::memcpy(dst.data(), storage_ + off, first);
+    std::memcpy(dst.data() + first, storage_, n - first);
   }
 
-private:
-  alignas(k_cache_line) std::atomic<std::uint64_t> reserved_{0};
-  alignas(k_cache_line) std::atomic<std::uint64_t> committed_{0};
+  alignas(detail::k_cache_line) std::atomic<std::uint64_t> reserved_{0};
+  alignas(detail::k_cache_line) std::atomic<std::uint64_t> committed_{0};
 
-  std::uint64_t prod_pos_{0};
+  /// Producer-only bookkeeping (no consumer loads); own cache line.
+  alignas(detail::k_cache_line) std::uint64_t prod_pos_{0};
   std::uint64_t reserved_end_{0};
 
-  alignas(k_cache_line) std::byte storage_[Capacity]{};
+  alignas(detail::k_cache_line) std::byte storage_[Capacity]{};
 };
 
 }  // namespace ocell::sync

@@ -20,11 +20,22 @@ Paper: [P0260](https://wg21.link/P0260) — C++ Concurrent Queues
 
 ## What ocell implements
 
-Two complementary queues under `ocell::sync`:
+Two complementary queues under `ocell::sync` (keep separate — different jobs):
+
+| Type | Role | Blocking | Consumers | Status |
+|------|------|----------|-----------|--------|
+| `bounded_queue<T>` | general work handoff + shutdown | yes (`push`/`pop`) | competing (load-balance) | `queue_status` |
+| `spmc_byte_queue<N>` | on-box fan-out / MD dissemination | never (may overrun) | independent cursors | `spmc_errc` |
+| `spsc_ring<T,N>` | hot-path thread pair | never | one | bool / optional |
+
+Verbs stay split on purpose: typed P0260 uses `try_push` / `try_pop`; byte
+fan-out uses `try_write` / `try_read`. `spsc_ring` uses typed `try_push` /
+`try_pop` (non-blocking). Shm layout helper: `spmc_shm_block` (magic/version
+prologue; mapping is caller-owned).
 
 1. **`bounded_queue<T>`** + **`queue_status`** — P0260-shaped MPMC with `close`
    (this talk / paper).
-2. **`spmc_byte_queue`** + **`queue_errc`** — Gross-style SPMC byte broadcast
+2. **`spmc_byte_queue`** + **`spmc_errc`** — Gross-style SPMC byte broadcast
    fan-out (separate talk; see `docs/research/cppcon2024-nanoseconds-matter.md`).
 
 ### `bounded_queue` surface

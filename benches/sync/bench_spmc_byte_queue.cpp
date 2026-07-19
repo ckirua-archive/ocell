@@ -17,7 +17,7 @@ int main() {
 
   const auto t0 = ocell::time::mono_ns();
   for (int i = 0; i < k_iters; ++i) {
-    if (q.try_write(bytes) != ocell::sync::queue_errc::ok) {
+    if (q.try_write(bytes) != ocell::sync::spmc_errc::ok) {
       std::fprintf(stderr, "try_write failed at %d\n", i);
       return 1;
     }
@@ -29,11 +29,11 @@ int main() {
   std::uint32_t n = 0;
   for (;;) {
     const auto ec = r.try_read(out, n);
-    if (ec == ocell::sync::queue_errc::ok) {
+    if (ec == ocell::sync::spmc_errc::ok) {
       ++got;
       continue;
     }
-    if (ec == ocell::sync::queue_errc::empty) {
+    if (ec == ocell::sync::spmc_errc::empty) {
       break;
     }
     std::fprintf(stderr, "try_read status=%d after %d msgs\n", static_cast<int>(ec),

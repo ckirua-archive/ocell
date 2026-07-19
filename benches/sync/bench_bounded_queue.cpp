@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <thread>
 #include <vector>
 
@@ -16,6 +17,47 @@ struct bench_result {
   double ops_per_sec;
   double ns_per_op;
 };
+
+bench_result run_spsc_blocking(std::size_t capacity, int iterations) {
+  bounded_queue<int> q{capacity};
+  std::atomic<bool> start{false};
+
+  std::thread producer{[&] {
+    while (!start.load(std::memory_order_acquire)) {
+    }
+    for (int i = 0; i < iterations; ++i) {
+      (void)q.push(i);
+    }
+    q.close();
+  }};
+
+  std::thread consumer{[&] {
+    while (!start.load(std::memory_order_acquire)) {
+    }
+    int got = 0;
+    for (;;) {
+      auto v = q.pop();
+      if (!v) {
+        break;
+      }
+      ++got;
+    }
+    if (got != iterations) {
+      std::fprintf(stderr, "spsc_blocking got %d expected %d\n", got, iterations);
+      std::abort();
+    }
+  }};
+
+  const auto t0 = ocell::time::mono_ns();
+  start.store(true, std::memory_order_release);
+  producer.join();
+  consumer.join();
+  const auto t1 = ocell::time::mono_ns();
+
+  const double secs = static_cast<double>(t1 - t0) * 1e-9;
+  const double ops = static_cast<double>(iterations);
+  return bench_result{"spsc_blocking_1p1c", ops / secs, (secs * 1e9) / ops};
+}
 
 bench_result run_spsc_try(std::size_t capacity, int iterations) {
   bounded_queue<int> q{capacity};
@@ -106,10 +148,13 @@ bench_result run_mpmc_blocking(int producers, int consumers, int per_producer) {
 }  // namespace
 
 int main() {
+  const auto spsc_block = run_spsc_blocking(1024, 200'000);
   const auto spsc = run_spsc_try(1024, 500'000);
   const auto mpmc = run_mpmc_blocking(4, 4, 50'000);
 
   std::printf("bench_sync_bounded_queue\n");
+  std::printf("  %-24s  %10.0f ops/s  %8.1f ns/op\n", spsc_block.name, spsc_block.ops_per_sec,
+              spsc_block.ns_per_op);
   std::printf("  %-24s  %10.0f ops/s  %8.1f ns/op\n", spsc.name, spsc.ops_per_sec,
               spsc.ns_per_op);
   std::printf("  %-24s  %10.0f ops/s  %8.1f ns/op\n", mpmc.name, mpmc.ops_per_sec,

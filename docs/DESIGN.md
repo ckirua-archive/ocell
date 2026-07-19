@@ -46,9 +46,12 @@ ocell/
 │   ├── mem/                      # later
 │   ├── sync/                     # concurrent queues (header-only)
 │   │   ├── sync.hpp              # umbrella
-│   │   ├── queue_status.hpp
+│   │   ├── queue_status.hpp      # P0260 statuses (bounded_queue)
 │   │   ├── bounded_queue.hpp     # P0260-style MPMC + close
-│   │   └── spmc_byte_queue.hpp   # Gross-style SPMC broadcast bytes
+│   │   ├── spmc_byte_queue.hpp   # Gross-style SPMC broadcast bytes + spmc_errc
+│   │   ├── spsc_ring.hpp         # typed SPSC ring (thread pairs)
+│   │   ├── spmc_shm.hpp          # shm prologue + spmc_byte_queue block
+│   │   └── detail/               # cache_line, bits (internal)
 │   ├── container/                # later
 │   ├── os/                       # later
 │   ├── thread/                   # later
@@ -87,7 +90,7 @@ base
   ├── time
   ├── exec            # optional; work contracts / signal-tree scheduling
   ├── mem
-  ├── sync            # optional; bounded_queue + spmc_byte_queue
+  ├── sync            # optional; bounded_queue + spmc_byte_queue + spsc_ring
   ├── container
   └── hash          (optional)
         ↓
@@ -149,7 +152,8 @@ set, currently just time). Shared object name remains `libocell`.
 Optional: `ocell::exec` — header-only work contracts / schedulers. See
 [third_party/cppcon-work-contracts.md](third_party/cppcon-work-contracts.md).
 
-Optional: `ocell::sync` — `bounded_queue` (P0260) + `spmc_byte_queue` (Gross).
+Optional: `ocell::sync` — `bounded_queue` (P0260) + `spmc_byte_queue` (Gross) +
+`spsc_ring` + `spmc_shm_block`.
 See [third_party/cppcon-concurrent-queues.md](third_party/cppcon-concurrent-queues.md)
 and [research/cppcon2024-nanoseconds-matter.md](research/cppcon2024-nanoseconds-matter.md).
 

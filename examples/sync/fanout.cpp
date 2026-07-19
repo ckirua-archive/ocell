@@ -26,10 +26,10 @@ int main() {
   int c1 = 0;
   std::byte out[64];
   std::uint32_t n = 0;
-  while (r0.try_read(out, n) == ocell::sync::queue_errc::ok) {
+  while (r0.try_read(out, n) == ocell::sync::spmc_errc::ok) {
     ++c0;
   }
-  while (r1.try_read(out, n) == ocell::sync::queue_errc::ok) {
+  while (r1.try_read(out, n) == ocell::sync::spmc_errc::ok) {
     ++c1;
   }
 
