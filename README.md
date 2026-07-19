@@ -4,7 +4,7 @@ C/C++ foundation kit:
 
 - **`time`** — high-resolution monotonic clock (`ocell::time::mono_ns()`)
 - **`exec`** (opt-in) — lock-free work contracts + signal-tree / linear schedulers
-- **`sync`** (opt-in) — P0260-style bounded concurrent queue (`close` + `try_*`)
+- **`sync`** (opt-in) — concurrent queues: P0260 `bounded_queue` + SPMC byte fan-out
 
 On x86/x64 the clock uses a TSC-calibrated timer (background calibration thread).
 Elsewhere — or when built with `OCELL_TIME_FORCE_PORTABLE=ON` — it falls back
@@ -57,21 +57,25 @@ cmake --build build -j
 ./build/ocell_exec_example_basic
 ```
 
-### Concurrent queue (`sync`)
+### Concurrent queues (`sync`)
 
 Header-only; link `ocell::sync` (opt-in, not in the default `ocell::ocell` set):
 
 ```cpp
 #include <ocell/sync/sync.hpp>
 // ocell::sync::bounded_queue<T>, ocell::sync::queue_status
+// ocell::sync::spmc_byte_queue<Capacity>, ocell::sync::queue_errc
 ```
 
 ```bash
 cmake -S . -B build -DOCELL_BUILD_TESTS=ON -DOCELL_BUILD_EXAMPLES=ON -DOCELL_BUILD_BENCHES=ON
 cmake --build build -j
 ./build/ocell_sync_test_bounded_queue
+./build/ocell_sync_test_spmc_byte_queue
 ./build/ocell_sync_example_basic
+./build/ocell_sync_example_fanout
 ./build/ocell_sync_bench_bounded_queue
+./build/ocell_sync_bench_spmc_byte_queue
 ```
 
 ## Docs
@@ -83,7 +87,8 @@ cmake --build build -j
 | [docs/ABI.md](docs/ABI.md) | Public vs `detail/`, header vs `.cpp`, singleton / export policy |
 | [docs/architecture.md](docs/architecture.md) | Timer call flow, TSC vs portable paths, calibration thread |
 | [docs/third_party/cppcon-work-contracts.md](docs/third_party/cppcon-work-contracts.md) | Provenance of `ocell::exec` |
-| [docs/third_party/cppcon-concurrent-queues.md](docs/third_party/cppcon-concurrent-queues.md) | Provenance of `ocell::sync` |
+| [docs/third_party/cppcon-concurrent-queues.md](docs/third_party/cppcon-concurrent-queues.md) | Provenance of `bounded_queue` (P0260 / CppCon 2025) |
+| [docs/research/cppcon2024-nanoseconds-matter.md](docs/research/cppcon2024-nanoseconds-matter.md) | Gross CppCon 2024 notes + `spmc_byte_queue` |
 
 ## Platforms
 
@@ -102,6 +107,8 @@ TSC timer adapted from [ctimer](https://github.com/ckirua/ctimer) (MIT), based o
 `exec` adapted from [cppcon-work-contracts](https://github.com/ckirua-archive/cppcon-work-contracts) (BSD-3-Clause), structures from CppCon — “The C++ Execution Model” (Mike Maniscalco).
 
 `sync::bounded_queue` API shaped after [P0260](https://wg21.link/P0260), as covered in CppCon 2025 — [Interesting Upcoming Low-Latency, Concurrency, and Parallelism Features](https://www.youtube.com/watch?v=M1pqI1B9Zjs).
+
+`sync::spmc_byte_queue` dual-counter fan-out inspired by CppCon 2024 — [When Nanoseconds Matter](https://www.youtube.com/watch?v=sX2nF1fW7kI) (David Gross).
 
 ## License
 

@@ -44,10 +44,11 @@ ocell/
 │   │   ├── work_contract.hpp
 │   │   └── scheduler.hpp
 │   ├── mem/                      # later
-│   ├── sync/                     # bounded concurrent queue (header-only)
+│   ├── sync/                     # concurrent queues (header-only)
 │   │   ├── sync.hpp              # umbrella
 │   │   ├── queue_status.hpp
-│   │   └── bounded_queue.hpp
+│   │   ├── bounded_queue.hpp     # P0260-style MPMC + close
+│   │   └── spmc_byte_queue.hpp   # Gross-style SPMC broadcast bytes
 │   ├── container/                # later
 │   ├── os/                       # later
 │   ├── thread/                   # later
@@ -86,7 +87,7 @@ base
   ├── time
   ├── exec            # optional; work contracts / signal-tree scheduling
   ├── mem
-  ├── sync            # optional; P0260-style bounded_queue
+  ├── sync            # optional; bounded_queue + spmc_byte_queue
   ├── container
   └── hash          (optional)
         ↓
@@ -105,7 +106,7 @@ default `ocell::ocell` meta-target so timer-only consumers stay light.
 ocell::base       # INTERFACE (headers)
 ocell::time       # SHARED/STATIC — owns the timer singleton
 ocell::exec       # INTERFACE — work contracts + schedulers (opt-in)
-ocell::sync       # INTERFACE — bounded concurrent queue (opt-in)
+ocell::sync       # INTERFACE — concurrent queues (opt-in)
 ocell::mem        # later
 …
 ocell::ocell      # INTERFACE meta-target: curated default set (currently time only)
@@ -148,8 +149,9 @@ set, currently just time). Shared object name remains `libocell`.
 Optional: `ocell::exec` — header-only work contracts / schedulers. See
 [third_party/cppcon-work-contracts.md](third_party/cppcon-work-contracts.md).
 
-Optional: `ocell::sync` — P0260-style `bounded_queue`. See
-[third_party/cppcon-concurrent-queues.md](third_party/cppcon-concurrent-queues.md).
+Optional: `ocell::sync` — `bounded_queue` (P0260) + `spmc_byte_queue` (Gross).
+See [third_party/cppcon-concurrent-queues.md](third_party/cppcon-concurrent-queues.md)
+and [research/cppcon2024-nanoseconds-matter.md](research/cppcon2024-nanoseconds-matter.md).
 
 Build option: `OCELL_TIME_FORCE_PORTABLE` (deprecated alias:
 `OCELL_FORCE_PORTABLE_TIMER`).
@@ -158,7 +160,8 @@ Build option: `OCELL_TIME_FORCE_PORTABLE` (deprecated alias:
 
 1. ~~Reshape the timer into `time/`~~ (done).
 2. Add **`base`** only when the next feature needs shared types / assert / result.
-3. ~~Add **`sync`** when hot paths need concurrent queues~~ (`bounded_queue` landed).
+3. ~~Add **`sync`** when hot paths need concurrent queues~~ (`bounded_queue` +
+   `spmc_byte_queue` landed).
 4. Add **`mem` / `container`** when hot paths need them.
 5. Add **`os` / `thread`** when leaving pure userspace primitives.
 6. Add **`io`** last among the core stack; keep crypto / net optional forever.
