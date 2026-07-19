@@ -47,7 +47,10 @@ void test_full_and_closed() {
   auto b = q.try_pop();
   expect(a.has_value() && *a == 10, "drain 10");
   expect(b.has_value() && *b == 20, "drain 20");
-  expect(q.try_pop().error() == queue_status::closed, "empty+closed");
+  expect(q.try_pop().error() == queue_status::closed, "empty+closed try_pop");
+
+  // Blocking pop on closed+empty returns nullopt (same edge as close-unblocks).
+  expect(!q.pop().has_value(), "empty+closed pop");
 }
 
 void test_blocking_close_unblocks_pop() {

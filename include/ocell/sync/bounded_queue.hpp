@@ -14,7 +14,11 @@
 /// - `busy_async` is never returned.
 /// - Mutex + condition_variable implementation (matches the paper’s expected
 ///   first concrete type; sequentially consistent for free).
+///
+/// Verb style: `try_push` / `try_pop` (typed work handoff). Distinct from
+/// `spmc_byte_queue`'s byte `try_write` / `try_read`.
 
+#include <ocell/sync/detail/cache_line.hpp>
 #include <ocell/sync/queue_status.hpp>
 
 #include <condition_variable>
@@ -96,7 +100,7 @@ public:
     std::unique_lock lock{mtx_};
     not_empty_.wait(lock, [&] { return closed_ || size_ != 0; });
     if (size_ == 0) {
-      return std::nullopt;
+      return std::nullopt;  // closed + empty
     }
     T value = std::move(*std::launder(reinterpret_cast<T*>(&storage_[head_].raw)));
     destroy_at(head_);
@@ -169,14 +173,18 @@ private:
     std::destroy_at(std::launder(reinterpret_cast<T*>(&storage_[i].raw)));
   }
 
+  // Stable pad for public layout (avoid std::hardware_destructive_interference_size ABI).
+  static constexpr std::size_t pad = detail::k_cache_line;
+
   const std::size_t capacity_;
   slot* storage_ = nullptr;
 
-  mutable std::mutex mtx_;
-  std::condition_variable not_empty_;
-  std::condition_variable not_full_;
+  // Cache-line isolate mutex, CV pair, and index/state under contention.
+  alignas(pad) mutable std::mutex mtx_;
+  alignas(pad) std::condition_variable not_empty_;
+  alignas(pad) std::condition_variable not_full_;
 
-  std::size_t head_ = 0;
+  alignas(pad) std::size_t head_ = 0;
   std::size_t tail_ = 0;
   std::size_t size_ = 0;
   bool closed_ = false;

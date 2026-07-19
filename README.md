@@ -64,7 +64,8 @@ Header-only; link `ocell::sync` (opt-in, not in the default `ocell::ocell` set):
 ```cpp
 #include <ocell/sync/sync.hpp>
 // ocell::sync::bounded_queue<T>, ocell::sync::queue_status
-// ocell::sync::spmc_byte_queue<Capacity>, ocell::sync::queue_errc
+// ocell::sync::spmc_byte_queue<Capacity>, ocell::sync::spmc_errc
+// ocell::sync::spsc_ring<T, Capacity>, ocell::sync::spmc_shm_block<Capacity>
 ```
 
 ```bash
@@ -72,6 +73,8 @@ cmake -S . -B build -DOCELL_BUILD_TESTS=ON -DOCELL_BUILD_EXAMPLES=ON -DOCELL_BUI
 cmake --build build -j
 ./build/ocell_sync_test_bounded_queue
 ./build/ocell_sync_test_spmc_byte_queue
+./build/ocell_sync_test_spsc_ring
+./build/ocell_sync_test_spmc_shm
 ./build/ocell_sync_example_basic
 ./build/ocell_sync_example_fanout
 ./build/ocell_sync_bench_bounded_queue

@@ -169,6 +169,14 @@ if(OCELL_BUILD_TESTS)
   add_executable(ocell_sync_test_spmc_byte_queue tests/sync/test_spmc_byte_queue.cpp)
   target_link_libraries(ocell_sync_test_spmc_byte_queue PRIVATE ocell::sync)
   ocell_apply_cxx26(ocell_sync_test_spmc_byte_queue)
+
+  add_executable(ocell_sync_test_spsc_ring tests/sync/test_spsc_ring.cpp)
+  target_link_libraries(ocell_sync_test_spsc_ring PRIVATE ocell::sync Threads::Threads)
+  ocell_apply_cxx26(ocell_sync_test_spsc_ring)
+
+  add_executable(ocell_sync_test_spmc_shm tests/sync/test_spmc_shm.cpp)
+  target_link_libraries(ocell_sync_test_spmc_shm PRIVATE ocell::sync)
+  ocell_apply_cxx26(ocell_sync_test_spmc_shm)
 endif()
 
 if(OCELL_BUILD_EXAMPLES)

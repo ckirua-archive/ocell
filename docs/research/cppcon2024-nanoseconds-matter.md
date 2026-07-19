@@ -2,7 +2,7 @@
 
 Video: https://www.youtube.com/watch?v=sX2nF1fW7kI  
 Slides: https://github.com/CppCon/CppCon2024/blob/main/Presentations/When_Nanoseconds_Matter.pdf  
-Branch spike: merged into `feat/sync-bounded-queue` (with P0260 `bounded_queue`).
+Landed in `ocell::sync` beside P0260 `bounded_queue` (see DESIGN / third_party notes).
 
 ## Transcript summary (implementable bits)
 
@@ -60,7 +60,8 @@ needs continuous audits/alerts, not only dashboards.
 | Bulk reserve + 8-byte padded messages | Done |
 | Claim / write / commit (zero-copy-ish API) | Done |
 | Multi-reader fan-out + overrun detection | Done |
-| POSIX shared-memory mapping wrapper | Not yet (layout is shm-friendly) |
+| POSIX shared-memory mapping wrapper | Partial — `spmc_shm_block` prologue/layout; mmap caller-owned |
+| Typed SPSC ring (`spsc_ring`) | Done |
 | Order-book container | Not in core (domain); principles documented |
 | Kernel bypass / Solarflare / ef_vi | Out of scope for ocell |
 
@@ -81,6 +82,7 @@ that product surface).
 
 ### Suggested next steps
 
-1. Thin `shm_spmc_byte_queue` helper (mmap + header magic/version as in the talk).
-2. Optional: SPSC typed ring (different tool — Gross principle “right queue for
-   the task”) for thread pairs on the hot path.
+1. ~~Thin `shm_spmc_byte_queue` helper (mmap + header magic/version as in the talk).~~
+   Layout helper: `spmc_shm_block` / `spmc_shm_prologue` (mmap still caller-owned).
+2. ~~Optional: SPSC typed ring~~ — `ocell::sync::spsc_ring`.
+3. Kernel bypass / Solarflare remain out of scope.
