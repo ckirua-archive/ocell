@@ -44,7 +44,10 @@ ocell/
 │   │   ├── work_contract.hpp
 │   │   └── scheduler.hpp
 │   ├── mem/                      # later
-│   ├── sync/                     # later
+│   ├── sync/                     # bounded concurrent queue (header-only)
+│   │   ├── sync.hpp              # umbrella
+│   │   ├── queue_status.hpp
+│   │   └── bounded_queue.hpp
 │   ├── container/                # later
 │   ├── os/                       # later
 │   ├── thread/                   # later
@@ -83,7 +86,7 @@ base
   ├── time
   ├── exec            # optional; work contracts / signal-tree scheduling
   ├── mem
-  ├── sync
+  ├── sync            # optional; P0260-style bounded_queue
   ├── container
   └── hash          (optional)
         ↓
@@ -94,16 +97,16 @@ base
    crypto / net     (optional, heavy)
 ```
 
-`exec` does not depend on `time` today (header-only). Keep it off the default
-`ocell::ocell` meta-target so timer-only consumers stay light.
+`exec` and `sync` do not depend on `time` today (header-only). Keep them off the
+default `ocell::ocell` meta-target so timer-only consumers stay light.
 ## CMake components
 
 ```text
 ocell::base       # INTERFACE (headers)
 ocell::time       # SHARED/STATIC — owns the timer singleton
 ocell::exec       # INTERFACE — work contracts + schedulers (opt-in)
+ocell::sync       # INTERFACE — bounded concurrent queue (opt-in)
 ocell::mem        # later
-ocell::sync       # later
 …
 ocell::ocell      # INTERFACE meta-target: curated default set (currently time only)
 ```
@@ -145,6 +148,9 @@ set, currently just time). Shared object name remains `libocell`.
 Optional: `ocell::exec` — header-only work contracts / schedulers. See
 [third_party/cppcon-work-contracts.md](third_party/cppcon-work-contracts.md).
 
+Optional: `ocell::sync` — P0260-style `bounded_queue`. See
+[third_party/cppcon-concurrent-queues.md](third_party/cppcon-concurrent-queues.md).
+
 Build option: `OCELL_TIME_FORCE_PORTABLE` (deprecated alias:
 `OCELL_FORCE_PORTABLE_TIMER`).
 
@@ -152,9 +158,10 @@ Build option: `OCELL_TIME_FORCE_PORTABLE` (deprecated alias:
 
 1. ~~Reshape the timer into `time/`~~ (done).
 2. Add **`base`** only when the next feature needs shared types / assert / result.
-3. Add **`mem` / `sync` / `container`** when hot paths need them.
-4. Add **`os` / `thread`** when leaving pure userspace primitives.
-5. Add **`io`** last among the core stack; keep crypto / net optional forever.
+3. ~~Add **`sync`** when hot paths need concurrent queues~~ (`bounded_queue` landed).
+4. Add **`mem` / `container`** when hot paths need them.
+5. Add **`os` / `thread`** when leaving pure userspace primitives.
+6. Add **`io`** last among the core stack; keep crypto / net optional forever.
 
 ## Explicitly not in scope
 

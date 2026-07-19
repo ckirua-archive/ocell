@@ -1,0 +1,8 @@
+#pragma once
+
+/// @file sync.hpp
+/// Umbrella for the `sync` domain (concurrent primitives).
+/// Prefer including this or the specific headers below.
+
+#include <ocell/sync/bounded_queue.hpp>
+#include <ocell/sync/queue_status.hpp>

@@ -20,6 +20,7 @@ endif()
 
 option(OCELL_BUILD_TESTS "Build ocell tests" OFF)
 option(OCELL_BUILD_EXAMPLES "Build ocell examples" OFF)
+option(OCELL_BUILD_BENCHES "Build ocell benches" OFF)
 
 add_library(ocell_time SHARED
   src/time/mono.cpp
@@ -40,7 +41,17 @@ target_include_directories(ocell_exec
 set_target_properties(ocell_exec PROPERTIES EXPORT_NAME exec)
 add_library(ocell::exec ALIAS ocell_exec)
 
-# Curated default set (currently just time — exec is opt-in).
+# Header-only concurrent primitives (optional domain).
+add_library(ocell_sync INTERFACE)
+target_include_directories(ocell_sync
+  INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+set_target_properties(ocell_sync PROPERTIES EXPORT_NAME sync)
+add_library(ocell::sync ALIAS ocell_sync)
+
+# Curated default set (currently just time — exec/sync are opt-in).
 add_library(ocell INTERFACE)
 target_link_libraries(ocell INTERFACE ocell_time)
 add_library(ocell::ocell ALIAS ocell)
@@ -112,7 +123,7 @@ endif()
 
 include(GNUInstallDirs)
 
-install(TARGETS ocell_time ocell_exec ocell
+install(TARGETS ocell_time ocell_exec ocell_sync ocell
   EXPORT ocellTargets
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -150,10 +161,25 @@ if(OCELL_BUILD_TESTS)
   add_executable(ocell_exec_test_scheduler tests/exec/test_scheduler.cpp)
   target_link_libraries(ocell_exec_test_scheduler PRIVATE ocell::exec Threads::Threads)
   ocell_apply_cxx26(ocell_exec_test_scheduler)
+
+  add_executable(ocell_sync_test_bounded_queue tests/sync/test_bounded_queue.cpp)
+  target_link_libraries(ocell_sync_test_bounded_queue PRIVATE ocell::sync Threads::Threads)
+  ocell_apply_cxx26(ocell_sync_test_bounded_queue)
 endif()
 
 if(OCELL_BUILD_EXAMPLES)
   add_executable(ocell_exec_example_basic examples/exec/basic.cpp)
   target_link_libraries(ocell_exec_example_basic PRIVATE ocell::exec)
   ocell_apply_cxx26(ocell_exec_example_basic)
+
+  add_executable(ocell_sync_example_basic examples/sync/basic.cpp)
+  target_link_libraries(ocell_sync_example_basic PRIVATE ocell::sync Threads::Threads)
+  ocell_apply_cxx26(ocell_sync_example_basic)
+endif()
+
+if(OCELL_BUILD_BENCHES)
+  find_package(Threads REQUIRED)
+  add_executable(ocell_sync_bench_bounded_queue benches/sync/bench_bounded_queue.cpp)
+  target_link_libraries(ocell_sync_bench_bounded_queue PRIVATE ocell::sync ocell::time Threads::Threads)
+  ocell_apply_cxx26(ocell_sync_bench_bounded_queue)
 endif()
