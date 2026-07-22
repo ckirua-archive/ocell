@@ -15,8 +15,9 @@ Companion docs: [DESIGN.md](DESIGN.md) (product layout), [architecture.md](archi
 | Implementation | `src/<domain>/*.cpp` | Not part of the include surface |
 
 Applications include only public headers (today: `<ocell/time/mono.hpp>`).
-They must **not** include `ocell/time/detail/tsc_timer.hpp` or the legacy
-`ocell/timer.h` shim.
+They must **not** include `ocell/time/detail/tsc_timer.hpp`.
+`<ocell/timer.h>` and `<ocell/ocell.hpp>` are compatibility shims that forward
+to `mono.hpp` / `mono_ns()` — safe to include, but prefer the domain header.
 
 ## Header vs `.cpp`
 

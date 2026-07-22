@@ -180,6 +180,12 @@ if(OCELL_BUILD_TESTS)
 endif()
 
 if(OCELL_BUILD_EXAMPLES)
+  find_package(Threads REQUIRED)
+
+  add_executable(ocell_time_example_basic examples/time/basic.cpp)
+  target_link_libraries(ocell_time_example_basic PRIVATE ocell::time Threads::Threads)
+  ocell_apply_cxx26(ocell_time_example_basic)
+
   add_executable(ocell_exec_example_basic examples/exec/basic.cpp)
   target_link_libraries(ocell_exec_example_basic PRIVATE ocell::exec)
   ocell_apply_cxx26(ocell_exec_example_basic)

@@ -142,7 +142,7 @@ Semantics (unchanged from today):
 | `include/ocell/time/detail/tsc_timer.hpp` | Detail timer (not an app include) |
 | `src/time/mono.cpp` | Sole TU that owns the timer singleton |
 | `include/ocell/ocell.hpp` | Compat: `ocell::nano_time()` |
-| `include/ocell/timer.h` | Compat shim → detail header |
+| `include/ocell/timer.h` | Compat shim → `mono.hpp` |
 
 CMake targets: `ocell::time` (library) and `ocell::ocell` (INTERFACE default
 set, currently just time). Shared object name remains `libocell`.

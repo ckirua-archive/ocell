@@ -35,7 +35,8 @@ calibration thread. Linking only through `libocell` (`ocell::time`) keeps one
 timer for the process.
 
 Compatibility: `<ocell/ocell.hpp>` / `ocell::nano_time()` and `<ocell/timer.h>`
-forward to the same implementation.
+both forward to `mono.hpp` / `mono_ns()` (they do not include the detail
+timer header).
 
 ## TSC path
 

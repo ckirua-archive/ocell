@@ -35,11 +35,17 @@ int main() {
 
 Link against `ocell::time` or the curated default `ocell::ocell` (same library
 today). Prefer `#include <ocell/time/mono.hpp>` — do **not** include
-`ocell/time/detail/tsc_timer.hpp` (or the legacy `ocell/timer.h` shim), or each
-translation unit can get its own timer singleton.
+`ocell/time/detail/tsc_timer.hpp`, or each translation unit can get its own
+timer singleton.
 
-Compatibility: `#include <ocell/ocell.hpp>` and `ocell::nano_time()` still work
-and forward to `mono_ns()`.
+Compatibility: `#include <ocell/ocell.hpp>` (`ocell::nano_time()`) and
+`#include <ocell/timer.h>` both forward to `mono_ns()` / `mono.hpp`.
+
+```bash
+cmake -S . -B build -DOCELL_BUILD_EXAMPLES=ON
+cmake --build build -j
+./build/ocell_time_example_basic
+```
 
 ### Work contracts (`exec`)
 
